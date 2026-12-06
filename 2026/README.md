@@ -7,4 +7,5 @@ My solutions for [Advent of code 2026](https://adventofcode.com/2026).
 | 2   | [Fulminating Farmland](https://adventofcode.com/2026/day/2) | [02](./02) |
 | 3   | [Foggy Forest](https://adventofcode.com/2026/day/3)         | [03](./03) |
 | 4   | [Perilous Pier](https://adventofcode.com/2026/day/4)        | [04](./04) |
-| 5   | [Rhythmic Factory](https://adventofcode.com/2026/day/5)        | [05](./05) |
+| 5   | [Rhythmic Factory](https://adventofcode.com/2026/day/5)     | [05](./05) |
+| 6   | [Obscured Airfield](https://adventofcode.com/2026/day/6)     | [06](./06) |
