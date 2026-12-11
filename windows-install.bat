@@ -1,5 +1,6 @@
 cd .\pycp\
-call .\venv\Scripts\Activate.bat
+call python -m venv .venv
+call .\venv\Scripts\activate.bat
 call python setup.py pytest
 call python setup.py bdist_wheel
 call deactivate
