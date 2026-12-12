@@ -1,6 +1,7 @@
 from copy import deepcopy
+from functools import reduce
 
-from pycp.all import run, Point, Grid
+from pycp.all import run, Point, Grid, DIRECTIONS4
 from enum import Enum
 
 from pycp.cache import cache
@@ -36,12 +37,13 @@ COSTS = {
     'J': 13
 }
 
-def accessibility(mandatories, symbol):
+
+def accessibility(mandatory, symbol):
     if symbol == '#':
         return Accessibility.OBSTACLE
     elif symbol == '.':
         return Accessibility.POSSIBILITY
-    elif symbol in mandatories:
+    elif symbol in mandatory:
         return Accessibility.MANDATORY
     else:
         return Accessibility.OBSTACLE
@@ -106,40 +108,16 @@ def get_options(pos, grid):
 
 
 def get_neighbours(pos, grid):
-    left = accessibility({'-', 'L', 'F'}, grid[pos + LEFT])
-    top = accessibility({'|', '7', 'F'}, grid[pos + TOP])
-    right = accessibility({'-', '7', 'J'}, grid[pos + RIGHT])
-    bottom = accessibility({'|', 'L', 'J'}, grid[pos + BOTTOM])
+    options = get_options(pos, grid)
+    if len(options) == 1:
+        return options[0]
+    else:
+        return '.'
 
-    match (left, top, right, bottom):
-        case (Accessibility.MANDATORY, Accessibility.MANDATORY, right, bottom):
-            return 'J'
-        case (left, top, Accessibility.OBSTACLE, Accessibility.OBSTACLE):
-            return 'J'
-        case (Accessibility.MANDATORY, top, Accessibility.MANDATORY, bottom):
-            return '-'
-        case (left, Accessibility.OBSTACLE, right, Accessibility.OBSTACLE):
-            return '-'
-        case (Accessibility.MANDATORY, top, right, Accessibility.MANDATORY):
-            return '7'
-        case (left, Accessibility.OBSTACLE, Accessibility.OBSTACLE, bottom):
-            return '7'
-        case (left, Accessibility.MANDATORY, Accessibility.MANDATORY, bottom):
-            return 'L'
-        case (Accessibility.OBSTACLE, top, right, Accessibility.OBSTACLE):
-            return 'L'
-        case (left, Accessibility.MANDATORY, right, Accessibility.MANDATORY):
-            return '|'
-        case (Accessibility.OBSTACLE, top, Accessibility.OBSTACLE, bottom):
-            return '|'
-        case (left, top, Accessibility.MANDATORY, Accessibility.MANDATORY):
-            return 'F'
-        case (Accessibility.OBSTACLE, Accessibility.OBSTACLE, right, bottom):
-            return 'F'
-    return '.'
 
-#@cache()
-def solve(grid, dir, pos, visited):
+def is_loop(pos, grid):
+    visited = set()
+    dir = -list(WAYS[grid[pos]])[0]
     while grid[pos] != '.' and pos not in visited:
         visited.add(pos)
         dirs = WAYS[grid[pos]].copy()
@@ -147,23 +125,52 @@ def solve(grid, dir, pos, visited):
         dir = list(dirs)[0]
         pos += dir
 
-    if pos in visited:
-        if all(value != '.' for _, value in grid.items()):
-            return grid
-        return None
+    return pos in visited
 
-    options = get_options(pos, grid)
-    for option in options:
-        grid[pos] = option
-        dirs = WAYS[option].copy()
+
+def has_loops(area, grid):
+    for pos in area:
+        if grid[pos] != '.' and is_loop(pos, grid):
+            return True
+    return False
+
+
+def is_correct(grid):
+    visited = set()
+    pos = Point(1, 1)
+    dir = -list(WAYS[grid[pos]])[0]
+    while pos not in visited:
+        visited.add(pos)
+        dirs = WAYS[grid[pos]].copy()
         dirs.remove(-dir)
-        new_dir = list(dirs)[0]
-        sol = solve(grid, new_dir, pos + new_dir, visited.copy())
-        if sol is not None:
-            return sol
-        else:
-            grid[pos] = '.'
-    return None
+        dir = list(dirs)[0]
+        pos += dir
+    return len(visited) == sum(1 for _, value in grid.items() if value != '#')
+
+
+def solve_area(grid, area):
+    grid = deepcopy(grid)
+    prev = ''
+    while prev != grid_to_string(grid):
+        prev = grid_to_string(grid)
+        for pos in area:
+            if grid[pos] == ".":
+                grid[pos] = get_neighbours(pos, grid)
+
+    fulfilled = all(value != '.' for pos, value in grid.items())
+    if has_loops(area, grid) and not (fulfilled and is_correct(grid)):
+        return []
+
+    if all(grid[pos] != '.' for pos in area):
+        return [{pos: grid[pos] for pos in area}]
+    else:
+        missing_area = {pos for pos in area if grid[pos] == '.'}
+        pos = list(missing_area)[0]
+        solutions = []
+        for option in get_options(pos, grid):
+            grid[pos] = option
+            solutions.extend(solve_area(grid, area))
+        return solutions
 
 
 def grid_to_string(grid):
@@ -171,6 +178,35 @@ def grid_to_string(grid):
     for _, value in grid.items():
         string += value
     return string
+
+
+def find_area(grid, pos):
+    area = set()
+    to_check = [pos]
+    while len(to_check) > 0:
+        p = to_check.pop()
+        area.add(p)
+        for dir in DIRECTIONS4:
+            new_pos = p + dir
+            if grid[new_pos] == '.' and new_pos not in area:
+                to_check.append(new_pos)
+    return area
+
+
+def solve(grid, possibilities):
+    if len(possibilities) == 0:
+        if is_correct(grid):
+            return grid
+        else:
+            return None
+
+    for possibility in possibilities[0]:
+        for pos, value in possibility.items():
+            grid[pos] = value
+        sol = solve(grid, possibilities[1:])
+        if sol is not None:
+            return sol
+    return None
 
 
 def main(lines: list[str]):
@@ -188,20 +224,28 @@ def main(lines: list[str]):
             if value == ".":
                 grid[pos] = get_neighbours(pos, grid)
 
+    gaps = []
+    checked = set()
+    for pos, value in grid.items():
+        if value == '.' and pos not in checked:
+            gaps.append(find_area(grid, pos))
+            checked.update(gaps[-1])
 
-    for row in grid.grid:
-        print(''.join(row))
+    possibilities = []
+    for area in gaps:
+        solutions = solve_area(grid, area)
+        if len(solutions) == 1:
+            for pos, value in solutions[0].items():
+                grid[pos] = value
+        else:
+            possibilities.append(solutions)
 
-    sol = solve(grid, Point(0, -1), Point(1, 1), set())
+    grid = solve(grid, possibilities)
     cost = 0
-    for pos, value in sol.items():
+    for pos, value in grid.items():
         if value not in ('.', '#'):
-            cost += COSTS[value] * (1 + (pos.y - 1) + (pos.x - 1) * 1000)
+            cost += COSTS[value]* (1+ (pos.y-1) + (pos.x-1)*1000)
     print(cost)
-
-    for row in sol.grid:
-        print(''.join(row))
-    #TODO: Segmentar los huecos y resolver cada uno por separado
 
 
 if __name__ == '__main__':
